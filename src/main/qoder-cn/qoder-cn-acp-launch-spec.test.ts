@@ -17,62 +17,8 @@ import {
   agentChatPermissionModes,
   isNativeChatAgent
 } from '../../shared/agent-launch/permissions/agent-chat-permission-support'
-import {
-  parseQoderCnModelListing,
-  QODER_CN_LAUNCH_SPEC,
-  qoderCnInstallDirectories
-} from './qoder-cn-acp-launch-spec'
-
-describe('parseQoderCnModelListing', () => {
-  it('parses plain and parenthesized model lines, strips ANSI/headers, deduplicates, and drops invalid rows', () => {
-    const stdout = [
-      '\u001b[1mMODEL\u001b[0m',
-      '---',
-      '  Auto (auto)  ',
-      'Qwen4-Max (qwen4-max)',
-      'Duplicate (qwen4-max)',
-      'DeepSeek-V4-Pro',
-      'Truncated (some-overlong-model-name-truncated…)',
-      'Unknown option (--list-models)',
-      'Warning: sign in to list models.',
-      'Error:',
-      ''
-    ].join('\r\n')
-
-    expect(parseQoderCnModelListing(stdout)).toEqual([
-      {
-        id: 'auto',
-        label: 'Auto',
-        isDefault: true,
-        efforts: [],
-        effortsKnown: false
-      },
-      {
-        id: 'qwen4-max',
-        label: 'Qwen4-Max',
-        isDefault: false,
-        efforts: [],
-        effortsKnown: false
-      },
-      {
-        id: 'DeepSeek-V4-Pro',
-        label: 'DeepSeek-V4-Pro',
-        isDefault: false,
-        efforts: [],
-        effortsKnown: false
-      }
-    ])
-  })
-
-  it('marks bare Auto as default and returns an empty list for empty or warning-only output', () => {
-    expect(parseQoderCnModelListing('MODEL\nAuto\nQwen4-Max\n')).toEqual([
-      { id: 'Auto', label: 'Auto', isDefault: true, efforts: [], effortsKnown: false },
-      { id: 'Qwen4-Max', label: 'Qwen4-Max', isDefault: false, efforts: [], effortsKnown: false }
-    ])
-    expect(parseQoderCnModelListing('')).toEqual([])
-    expect(parseQoderCnModelListing('MODEL\nWarning: no models available.\n')).toEqual([])
-  })
-})
+import { usesModelSpecificAcpEfforts } from '../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import { QODER_CN_LAUNCH_SPEC, qoderCnInstallDirectories } from './qoder-cn-acp-launch-spec'
 
 describe('QODER_CN_LAUNCH_SPEC', () => {
   it('registers qoder-cn as a structured ACP chat agent without affecting qoder', () => {
@@ -81,6 +27,11 @@ describe('QODER_CN_LAUNCH_SPEC', () => {
     expect(structuredAgentRuntimeMetadata('qoder-cn')?.definition.agent).toBe('qoder-cn')
     expect(isNativeChatAgent('qoder-cn')).toBe(true)
     expect(agentChatPermissionModes('qoder-cn')?.modes).toEqual(['ask', 'full-access'])
+    // A session lists the chat select's own model ids and each model's effort choices.
+    expect(QODER_CN_LAUNCH_SPEC.modelDiscovery.kind).toBe('session')
+    expect(QODER_CN_LAUNCH_SPEC.modelDiscovery).toMatchObject({ inPrivateFolder: true })
+    expect(QODER_CN_LAUNCH_SPEC.dialect.probesModelEfforts).toBe('eager')
+    expect(usesModelSpecificAcpEfforts('qoder-cn')).toBe(true)
 
     expect(acpLaunchSpecFor('qoder')).toBeNull()
     expect(REGISTERED_STRUCTURED_AGENTS).not.toContain('qoder')

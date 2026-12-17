@@ -8,5 +8,15 @@ export const QODER_CN_ACP_DIALECT: AcpDialect = {
   unlistedChatModel: (value, listed) => {
     const named = listed.filter((model) => model.label.replace(/ \(default\)$/, '') === value)
     return named.length === 1 ? { model: named[0].id, fastMode: 'false', thinking: 'false' } : null
-  }
+  },
+  // Qoder files its Reasoning Effort select under category `model`; Orca reads effort choices from `thought_level`.
+  normalizeConfigOptions: (options) =>
+    options.map((option) =>
+      option.id === 'reasoning_effort' && option.category === 'model'
+        ? { ...option, category: 'thought_level' }
+        : option
+    ),
+  // The Reasoning Effort menu is per model (e.g. DeepSeek-Flash xhigh/high/low/none,
+  // GLM-5.4 high/max/low/none), so a listing session switches through every model.
+  probesModelEfforts: 'eager'
 }
