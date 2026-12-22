@@ -3,6 +3,7 @@ import { COPILOT_LAUNCH_SPEC } from '../../copilot/copilot-acp-launch-spec'
 import { DEVIN_LAUNCH_SPEC } from '../../devin/devin-acp-launch-spec'
 import { HERMES_LAUNCH_SPEC } from '../../hermes/hermes-acp-launch-spec'
 import { KIMI_LAUNCH_SPEC } from '../../kimi/kimi-acp-launch-spec'
+import { QODER_CN_LAUNCH_SPEC } from '../../qoder-cn/qoder-cn-acp-launch-spec'
 import type { InitializeResponse, SessionConfigOption } from '../generated/acp-protocol.generated'
 import { acpLaunchSpecFor } from '../launch/acp-launch-registry'
 import type { AcpSessionModelDiscovery } from './acp-model-discovery-policy'
@@ -61,18 +62,23 @@ function devinConfigOptions(model: string): SessionConfigOption[] {
 }
 
 function runningModelEffortOptions(
+  model: string,
   models: readonly string[],
   effortOption: { id: string; values: readonly string[] }
-): (model: string) => SessionConfigOption[] {
-  return (model) => [
-    {
-      id: 'model',
-      name: 'Model',
-      category: 'model',
-      type: 'select',
-      currentValue: model,
-      options: models.map((value) => ({ value, name: value }))
-    },
+): SessionConfigOption[] {
+  const modelOption: SessionConfigOption = {
+    id: 'model',
+    name: 'Model',
+    category: 'model',
+    type: 'select',
+    currentValue: model,
+    options: models.map((value) => ({ value, name: value }))
+  }
+  if (!effortOption.values.length) {
+    return [modelOption]
+  }
+  return [
+    modelOption,
     {
       id: effortOption.id,
       name: effortOption.id,
@@ -106,6 +112,40 @@ function createListingConnection(
   }
   return { connection, setConfigOption }
 }
+
+it('discovers distinct Qoder CN effort menus before any model is requested', async () => {
+  const listing = QODER_CN_LAUNCH_SPEC.modelDiscovery
+  if (listing.kind !== 'session') {
+    throw new Error('Qoder CN lists models through a session')
+  }
+  const menus: Record<string, string[]> = {
+    auto: [],
+    dfmodel: ['high', 'max', 'low', 'none'],
+    dmodel: ['high', 'max', 'none']
+  }
+  const { connection } = createListingConnection(
+    (model) =>
+      runningModelEffortOptions(model, Object.keys(menus), {
+        id: 'reasoning_effort',
+        values: menus[model]
+      }),
+    'auto'
+  )
+
+  const { models } = await readSessionModels(QODER_CN_LAUNCH_SPEC, listing, connection, '/repo')
+  expect(
+    Object.fromEntries(
+      models.map(({ id, efforts, effortsKnown }) => [
+        id,
+        effortsKnown === false ? undefined : efforts.map((choice) => choice.value)
+      ])
+    )
+  ).toEqual({
+    auto: [],
+    dfmodel: ['high', 'max', 'low', 'none'],
+    dmodel: ['high', 'max', 'none']
+  })
+})
 
 describe('readSessionModels on-demand effort probing', () => {
   it('probes only demanded Devin models', async () => {
@@ -170,7 +210,7 @@ describe('readSessionModels on-demand effort probing', () => {
       }
       const [running, other] = models
       const { connection, setConfigOption } = createListingConnection(
-        runningModelEffortOptions(models, effortOption),
+        (model) => runningModelEffortOptions(model, models, effortOption),
         running,
         initialized
       )

@@ -3,6 +3,7 @@ import type { AcpDialect } from './acp-dialect'
 // `--list-models` names a built-in model only by its display name; the chat server accepts its key,
 // listed as `<name>[ (default)]`. A name several models share stays unresolved.
 export const QODER_CN_ACP_DIALECT: AcpDialect = {
+  probesModelEfforts: 'eager',
   // Qoder disables AskUserQuestion unless initialize advertises form elicitation.
   clientCapabilities: { elicitation: { form: {} } },
   unlistedChatModel: (value, listed) => {
